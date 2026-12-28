@@ -4,6 +4,8 @@ A Python and Flask **Smart Scientific Calculator** web application with a dark-m
 
 ## Table of Contents
 
+- [Live Demo](#live-demo)
+- [Screenshots](#screenshots)
 - [Overview](#overview)
 - [Features](#features)
 - [Supported Operations](#supported-operations)
@@ -15,6 +17,15 @@ A Python and Flask **Smart Scientific Calculator** web application with a dark-m
 - [Error Handling](#error-handling)
 - [License](#license)
 - [Author](#author)
+
+## Live Demo
+
+Try the deployed web app on Render:
+[https://smart-scientific-calculator-02gx.onrender.com/](https://smart-scientific-calculator-02gx.onrender.com/)
+
+## Screenshots
+
+![Smart Scientific Calculator Web Interface](screenshot/calculator.png)
 
 ## Overview
 
@@ -77,6 +88,8 @@ smart-scientific-calculator/
 ├── app.py                   # Flask web server entry point and JSON API routes
 ├── smart_calculator.py      # Core math engine, recursive-descent parser, and history module
 ├── requirements.txt         # Python dependencies (Flask)
+├── screenshot/
+│   └── calculator.png       # Web application UI screenshot
 ├── templates/
 │   └── index.html           # Main HTML5 template with Font Awesome icons & Help modal
 ├── static/
