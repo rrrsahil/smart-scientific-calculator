@@ -1,25 +1,41 @@
+"""Core mathematical engine, recursive-descent expression parser, and history storage."""
+
 import math
 import os
 import re
 
-HISTORY_FILE = "calc_history.txt"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+HISTORY_FILE = os.path.join(BASE_DIR, "calc_history.txt")
 last_ans = None
 
-# Supports integers, decimals and scientific notation.
-NUMBER_PATTERN = r"-?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?"
-VALUE_PATTERN = rf"(?:{NUMBER_PATTERN}|ans)"
-
 BINARY_OPERATORS = {"+", "-", "*", "/", "//", "**", "%"}
-SCIENTIFIC_OPERATORS = {"sqrt", "fact", "sin", "cos", "log"}
+SCIENTIFIC_OPERATORS = {"sqrt", "cbrt", "fact", "sin", "cos", "tan", "log", "ln", "abs"}
+CONSTANTS = {"pi", "e"}
+VALID_ANGLE_MODES = {"DEG", "RAD"}
+
+TOKEN_REGEX = re.compile(
+    r"""
+    \s*(?:
+        (?P<NUMBER>(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)
+        | (?P<OP>//|\*\*|[+\-*/%()])
+        | (?P<IDENT>[a-zA-Z_][a-zA-Z0-9_]*)
+        | (?P<MISMATCH>.)
+    )
+    """,
+    re.VERBOSE,
+)
 
 
 def resolve_value(token):
-    """Convert a number or 'ans' into a finite float."""
-
+    """Convert a numeric literal, constant ('pi', 'e'), or 'ans' into a finite float."""
     if token == "ans":
         if last_ans is None:
             raise ValueError("No previous answer ('ans') is available yet.")
         value = float(last_ans)
+    elif token == "pi":
+        value = math.pi
+    elif token == "e":
+        value = math.e
     else:
         try:
             value = float(token)
@@ -32,46 +48,46 @@ def resolve_value(token):
     return value
 
 
-def parse_number(prompt_text):
-    """Prompt for a number or 'ans' in guided mode."""
-    return resolve_value(input(prompt_text).strip().lower())
+def _normalize_result(value):
+    """Clean floating-point representation noise while preserving integers."""
+    if isinstance(value, complex):
+        raise ValueError("Complex results are not supported by this calculator.")
+
+    if isinstance(value, int) and not isinstance(value, bool):
+        if value.bit_length() > 4096:
+            raise OverflowError("Result is too large to represent.")
+        return value
+
+    if not math.isfinite(value):
+        raise OverflowError("Result is too large to represent.")
+
+    if abs(value) < 1e-14:
+        return 0.0
+
+    cleaned = float(f"{value:.12g}")
+    return 0.0 if cleaned == 0 else cleaned
 
 
 def tokenize(expr):
-    """Strictly parse calculator expressions."""
+    """Tokenize a mathematical expression into numbers, operators, and identifiers."""
+    if not expr or not expr.strip():
+        return []
 
-    expr = expr.strip().lower()
-    # Single operators.
-    if re.fullmatch(r"(?:sqrt|fact|sin|cos|log|//|\*\*|[+\-*/%])", expr):
-        return [expr]
+    tokens = []
+    for match in TOKEN_REGEX.finditer(expr):
+        kind = match.lastgroup
+        value = match.group(kind)
+        if kind == "MISMATCH":
+            raise ValueError(f"Unexpected character '{value}' in expression.")
+        if kind == "IDENT":
+            ident = value.lower()
+            if ident not in SCIENTIFIC_OPERATORS and ident not in CONSTANTS and ident != "ans":
+                raise ValueError(f"Unknown function or identifier '{value}'.")
+            tokens.append(ident)
+        else:
+            tokens.append(value)
 
-    # Scientific expressions with parentheses or spaces.
-    sci_match = re.fullmatch(
-        rf"(sqrt|fact|sin|cos|log)\s+(?:"
-        rf"\(\s*({VALUE_PATTERN})\s*\)"
-        rf"|({VALUE_PATTERN}))",
-        expr,
-    )
-
-    if sci_match:
-        return [sci_match.group(1), sci_match.group(2) or sci_match.group(3)]
-
-    # Scientific expressions without spaces.
-    sci_match = re.fullmatch(
-        rf"(sqrt|fact|sin|cos|log)\s*" rf"\(\s*({VALUE_PATTERN})\s*\)", expr
-    )
-
-    if sci_match:
-        return [sci_match.group(1), sci_match.group(2)]
-
-    # Two-number expressions.
-    bin_match = re.fullmatch(
-        rf"({VALUE_PATTERN})\s*" rf"(//|\*\*|[+\-*/%])\s*" rf"({VALUE_PATTERN})", expr
-    )
-
-    if bin_match:
-        return [bin_match.group(1), bin_match.group(2), bin_match.group(3)]
-    return []
+    return tokens
 
 
 def calculate_binary(a, op, b):
@@ -93,159 +109,205 @@ def calculate_binary(a, op, b):
     else:
         raise ValueError(f"Unsupported operator: {op}")
 
-    # Calculator supports real numbers only.
-    if isinstance(result, complex):
-        raise ValueError("Complex results are not supported by this calculator.")
-
-    if not math.isfinite(result):
-        raise OverflowError("Result is too large to represent.")
-    return result
+    return _normalize_result(result)
 
 
-def calculate_scientific(op, a):
-    """Perform scientific mathematical operations."""
+def calculate_scientific(op, a, angle_mode="DEG"):
+    """Perform scientific mathematical operations in DEG or RAD angle mode."""
+    mode = (angle_mode or "DEG").upper()
+    if mode not in VALID_ANGLE_MODES:
+        raise ValueError(f"Unsupported angle mode '{angle_mode}'. Use DEG or RAD.")
+
     if op == "sqrt":
         if a < 0:
             raise ValueError("Cannot take the square root of a negative number.")
         result = math.sqrt(a)
+    elif op == "cbrt":
+        result = math.copysign(abs(a) ** (1.0 / 3.0), a)
     elif op == "fact":
-        if not a.is_integer() or a < 0:
+        if not float(a).is_integer() or a < 0:
             raise ValueError("Factorial requires a non-negative whole number.")
+        if a > 1000:
+            raise OverflowError("Factorial input is too large (max 1000).")
         result = math.factorial(int(a))
-
     elif op == "sin":
-        # Input angle is in degrees.
-        result = math.sin(math.radians(a))
-
+        angle = math.radians(a) if mode == "DEG" else a
+        result = math.sin(angle)
     elif op == "cos":
-        # Input angle is in degrees.
-        result = math.cos(math.radians(a))
-
+        angle = math.radians(a) if mode == "DEG" else a
+        result = math.cos(angle)
+    elif op == "tan":
+        angle = math.radians(a) if mode == "DEG" else a
+        if abs(math.cos(angle)) < 1e-12:
+            raise ValueError("Tangent is undefined at this angle.")
+        result = math.tan(angle)
     elif op == "log":
         if a <= 0:
             raise ValueError("Logarithm requires a positive number.")
         result = math.log10(a)
+    elif op == "ln":
+        if a <= 0:
+            raise ValueError("Natural logarithm requires a positive number.")
+        result = math.log(a)
+    elif op == "abs":
+        result = abs(a)
     else:
         raise ValueError(f"Unsupported scientific operation: {op}")
 
-    if isinstance(result, float) and not math.isfinite(result):
-        raise OverflowError("Result is too large to represent.")
-    return result
+    return _normalize_result(result)
+
+
+class _ExpressionParser:
+    """Safe recursive-descent parser supporting PEMDAS, parentheses, and functions."""
+
+    def __init__(self, tokens, angle_mode="DEG"):
+        self.tokens = tokens
+        self.pos = 0
+        self.angle_mode = angle_mode
+
+    def peek(self):
+        return self.tokens[self.pos] if self.pos < len(self.tokens) else None
+
+    def consume(self, expected=None):
+        tok = self.peek()
+        if expected is not None and tok != expected:
+            raise ValueError(f"Expected '{expected}', got '{tok or 'end of expression'}'.")
+        self.pos += 1
+        return tok
+
+    def parse(self):
+        if not self.tokens:
+            raise ValueError("Please enter an expression to calculate.")
+        value = self.parse_expr()
+        if self.peek() is not None:
+            raise ValueError(f"Unexpected token '{self.peek()}' in expression.")
+        return value
+
+    def parse_expr(self):
+        left = self.parse_term()
+        while self.peek() in {"+", "-"}:
+            op = self.consume()
+            right = self.parse_term()
+            left = calculate_binary(left, op, right)
+        return left
+
+    def parse_term(self):
+        left = self.parse_power()
+        while self.peek() in {"*", "/", "//", "%"}:
+            op = self.consume()
+            right = self.parse_power()
+            left = calculate_binary(left, op, right)
+        return left
+
+    def parse_power(self):
+        base = self.parse_unary()
+        if self.peek() == "**":
+            op = self.consume()
+            exponent = self.parse_power()
+            return calculate_binary(base, op, exponent)
+        return base
+
+    def parse_unary(self):
+        if self.peek() in {"+", "-"}:
+            op = self.consume()
+            val = self.parse_unary()
+            return val if op == "+" else -val
+        return self.parse_primary()
+
+    def parse_primary(self):
+        tok = self.peek()
+        if tok is None:
+            raise ValueError("Incomplete expression: missing operand.")
+
+        if tok == "(":
+            self.consume("(")
+            val = self.parse_expr()
+            self.consume(")")
+            return val
+
+        if tok in SCIENTIFIC_OPERATORS:
+            func = self.consume()
+            if self.peek() == "(":
+                self.consume("(")
+                arg = self.parse_expr()
+                self.consume(")")
+            else:
+                arg = self.parse_unary()
+            return calculate_scientific(func, arg, angle_mode=self.angle_mode)
+
+        if tok in BINARY_OPERATORS or tok == ")":
+            raise ValueError(f"Unexpected '{tok}' in expression.")
+
+        self.consume()
+        return resolve_value(tok)
 
 
 def save_history(entry):
-    """Save calculation to history file."""
+    """Append a formatted calculation record to the history file."""
     with open(HISTORY_FILE, "a", encoding="utf-8") as file:
         file.write(entry + "\n")
 
-def show_history():
-    """Display previous calculations."""
+
+def get_history():
+    """Return calculation history entries from the history file."""
     if not os.path.exists(HISTORY_FILE) or os.path.getsize(HISTORY_FILE) == 0:
-        print("History is empty.")
-        return
+        return []
+    entries = []
     with open(HISTORY_FILE, "r", encoding="utf-8") as file:
-        print("\n--- Calculation History ---")
-        print(file.read().strip())
-        print("---------------------------")
+        for line in file:
+            raw = line.strip()
+            if not raw:
+                continue
+            if " = " in raw:
+                expr_part, result_part = raw.rsplit(" = ", 1)
+                entries.append(
+                    {"expression": expr_part, "result": result_part, "raw": raw}
+                )
+            else:
+                entries.append({"expression": raw, "result": "", "raw": raw})
+    return entries
+
+
+def get_last_ans():
+    """Return the current stored previous answer."""
+    return last_ans
 
 
 def clear_history():
-    """Clear calculation history and reset previous answer."""
+    """Clear calculation history file and reset previous answer memory."""
     global last_ans
-    if not os.path.exists(HISTORY_FILE) or os.path.getsize(HISTORY_FILE) == 0:
-        print("History is already empty.")
-        return
     with open(HISTORY_FILE, "w", encoding="utf-8") as file:
         file.write("")
     last_ans = None
-    print("History cleared.")
 
 
-def print_menu():
-    """Display calculator menu."""
-    print("\n================ SMART CALCULATOR ================")
-    print("Two-number ops : +  |  -  |  *  |  /  |  //  |  **  |  %")
-    print("Scientific ops : sqrt  |  fact  |  sin  |  cos  |  log")
-    print("Quick mode     : 10+5, 10 + 5, sqrt 16, sqrt(16)")
-    print("Memory         : Type 'ans' to reuse the last result")
-    print("Commands       : h (history)  |  c (clear)  |  " "q (quit)  |  menu")
-    print("Trig functions : sin and cos use degrees")
-    print("==================================================")
-
-
-def main():
-    """Main calculator application."""
+def evaluate_expression(expr, angle_mode="DEG"):
+    """Evaluate a calculator expression, update ans memory, and save history."""
     global last_ans
-    print_menu()
-    while True:
-        try:
-            user_input = input("\nEnter operation or expression: ").strip().lower()
-        except (EOFError, KeyboardInterrupt):
-            print("\nCalculator closed. Goodbye!")
-            break
+    if not expr or not expr.strip():
+        raise ValueError("Please enter an expression to calculate.")
 
-        if not user_input:
-            continue
-        # Utility commands.
-        if user_input in {"q", "quit", "exit"}:
-            print("Calculator closed. Goodbye!")
-            break
-        if user_input in {"h", "history"}:
-            show_history()
-            continue
-        if user_input in {"c", "clear"}:
-            clear_history()
-            continue
-        if user_input in {"menu", "help"}:
-            print_menu()
-            continue
-        tokens = tokenize(user_input)
+    mode = (angle_mode or "DEG").upper()
+    if mode not in VALID_ANGLE_MODES:
+        raise ValueError(f"Unsupported angle mode '{angle_mode}'. Use DEG or RAD.")
 
-        if not tokens:
-            print("Invalid input. Type 'menu' to see supported operations.")
-            continue
+    tokens = tokenize(expr)
+    if len(tokens) == 1 and (
+        tokens[0] in BINARY_OPERATORS or tokens[0] in SCIENTIFIC_OPERATORS
+    ):
+        raise ValueError(
+            f"Operator '{tokens[0]}' requires operand(s). Example: 10 + 5 or sqrt(16)."
+        )
 
-        try:
-
-            # Quick mode: Two-number operations.
-            if len(tokens) == 3:
-                num1, op, num2 = tokens
-                a = resolve_value(num1)
-                b = resolve_value(num2)
-                result = calculate_binary(a, op, b)
-                record = f"{a} {op} {b} = {result}"
-            # Quick mode: Scientific operations.
-            elif len(tokens) == 2:
-                op, num = tokens
-                a = resolve_value(num)
-                result = calculate_scientific(op, a)
-                record = f"{op}({a}) = {result}"
-            # Guided mode: Two-number operations.
-            elif len(tokens) == 1 and tokens[0] in BINARY_OPERATORS:
-                op = tokens[0]
-                a = parse_number("Enter first number (or 'ans'): ")
-                b = parse_number("Enter second number (or 'ans'): ")
-                result = calculate_binary(a, op, b)
-                record = f"{a} {op} {b} = {result}"
-            # Guided mode: Scientific operations.
-            elif len(tokens) == 1 and tokens[0] in SCIENTIFIC_OPERATORS:
-                op = tokens[0]
-                a = parse_number("Enter number (or 'ans'): ")
-                result = calculate_scientific(op, a)
-                record = f"{op}({a}) = {result}"
-            else:
-                print("Invalid input. Type 'menu' to see supported operations.")
-                continue
-            # Update memory and save successful calculation.
-            last_ans = result
-            print(f"Result: {record}")
-            save_history(record)
-        except ValueError as err:
-            print(f"Input Error: {err}")
-        except ZeroDivisionError:
-            print("Math Error: Division or modulo by zero is not allowed.")
-        except OverflowError as err:
-            print(f"Math Error: {err}")
-
-if __name__ == "__main__":
-    main()
+    result = _normalize_result(_ExpressionParser(tokens, angle_mode=mode).parse())
+    expr_display = " ".join(expr.strip().split())
+    record = f"{expr_display} = {result}"
+    last_ans = result
+    save_history(record)
+    return {
+        "expression": expr_display,
+        "result": result,
+        "record": record,
+        "ans": last_ans,
+        "angle_mode": mode,
+    }

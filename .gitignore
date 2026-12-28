@@ -1,11 +1,19 @@
-# Python cache
+# Python cache & bytecode
 __pycache__/
 *.py[cod]
+*$py.class
 
 # Virtual environments
 venv/
 .venv/
 env/
+ENV/
+
+# Flask & testing artifacts
+instance/
+.pytest_cache/
+.coverage
+htmlcov/
 
 # Calculator runtime history
 calc_history.txt

@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Scientific Calculator</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="app-shell">
+        <div class="app-container">
+            <!-- Top Header Bar -->
+            <header class="app-header">
+                <div class="header-top">
+                    <div class="brand">
+                        <div class="brand-icon" aria-hidden="true">
+                            <i class="fa-solid fa-calculator"></i>
+                        </div>
+                        <div class="brand-text">
+                            <h1>Smart Scientific Calculator</h1>
+                            <p>Advanced CLI-Inspired Scientific Web App</p>
+                        </div>
+                    </div>
+
+                    <div class="header-actions">
+                        <span class="badge badge-muted">
+                            <i class="fa-solid fa-user"></i>
+                            Author: Alok Pandit
+                        </span>
+                        <button type="button" class="badge badge-mode" id="degBadge" title="Click to toggle between Degrees (DEG) and Radians (RAD)">
+                            <i class="fa-solid fa-compass"></i>
+                            <span id="degBadgeText">DEG Mode (Degrees)</span>
+                        </button>
+                        <span class="badge badge-quick">
+                            <i class="fa-solid fa-bolt"></i>
+                            Quick Expression Mode
+                        </span>
+                        <button type="button" class="badge badge-btn" id="helpBtn" aria-haspopup="dialog" aria-controls="helpModal">
+                            <i class="fa-regular fa-circle-question"></i>
+                            Help / Menu
+                        </button>
+                        <a href="https://github.com/rrrsahil/smart-scientific-calculator" target="_blank" rel="noopener noreferrer" class="badge badge-btn">
+                            <i class="fa-brands fa-github"></i>
+                            GitHub
+                        </a>
+                    </div>
+                </div>
+
+                <div class="header-sub">
+                    <div class="memory-pill" id="ansBadge" title="Previous successful result stored in memory">
+                        <span class="memory-label">Memory:</span>
+                        <span class="memory-value">Ans = <strong id="ansValue">{{ ans if ans is not none else 'None' }}</strong></span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Main Two-Column Workspace -->
+            <main class="workspace">
+                <!-- Left Column: Calculator Panel -->
+                <section class="calculator-panel" aria-label="Scientific Calculator">
+                    <!-- Digital LCD Display -->
+                    <div class="lcd-display" aria-live="polite">
+                        <div class="lcd-top-bar">
+                            <span class="lcd-mode-tag" id="lcdModeTag">DEG</span>
+                            <button type="button" class="copy-btn" id="copyResultBtn" title="Copy result to clipboard">
+                                <i class="fa-regular fa-copy"></i>
+                                <span id="copyBtnText">Copy</span>
+                            </button>
+                        </div>
+                        <div class="lcd-expression" id="lcdExpression">
+                            {% if history and history|length > 0 %}
+                                {{ history[0].expression }} =
+                            {% else %}
+                                Ready for calculation
+                            {% endif %}
+                        </div>
+                        <div class="lcd-result" id="lcdResult">
+                            {% if history and history|length > 0 %}
+                                {{ history[0].result }}
+                            {% else %}
+                                0
+                            {% endif %}
+                        </div>
+                        <div class="lcd-error hidden" id="lcdError" role="alert">
+                            <i class="fa-solid fa-triangle-exclamation"></i>
+                            <span id="lcdErrorText"></span>
+                        </div>
+                    </div>
+
+                    <!-- CLI Quick Expression Input Bar -->
+                    <form class="cli-bar" id="calcForm" autocomplete="off">
+                        <label for="exprInput" class="cli-prompt">
+                            <span class="prompt-arrow">&gt;</span>
+                            <span class="prompt-text">Enter operation or expression:</span>
+                        </label>
+                        <input
+                            type="text"
+                            id="exprInput"
+                            class="cli-input"
+                            placeholder="e.g. (10 + 5) * 2, sqrt(16) + fact(4), sin 30, ans * 2"
+                            aria-label="Enter operation or expression"
+                            autofocus
+                        >
+                        <button type="submit" class="run-btn" id="runBtn">
+                            Run / Calculate
+                        </button>
+                    </form>
+
+                    <!-- Interactive Keypad Grid -->
+                    <div class="keypad-layout" role="group" aria-label="Calculator Keypad">
+                        <!-- Scientific Functions & Constants (4x4) -->
+                        <div class="keypad-sci">
+                            <button type="button" class="key key-sci" data-insert="sqrt(" title="Square root">sqrt</button>
+                            <button type="button" class="key key-sci" data-insert="cbrt(" title="Cube root">cbrt</button>
+                            <button type="button" class="key key-sci" data-insert="fact(" title="Factorial">fact</button>
+                            <button type="button" class="key key-sci" data-insert="sin(" title="Sine">sin</button>
+
+                            <button type="button" class="key key-sci" data-insert="cos(" title="Cosine">cos</button>
+                            <button type="button" class="key key-sci" data-insert="tan(" title="Tangent">tan</button>
+                            <button type="button" class="key key-sci" data-insert="log(" title="Base-10 logarithm">log</button>
+                            <button type="button" class="key key-sci" data-insert="ln(" title="Natural logarithm">ln</button>
+
+                            <button type="button" class="key key-sci" data-insert="pi" title="Pi (3.14159...)">&pi;</button>
+                            <button type="button" class="key key-sci" data-insert="e" title="Euler's number (2.71828...)">e</button>
+                            <button type="button" class="key key-sci key-stacked" data-insert=" ** " title="Exponentiation">
+                                <span>**</span>
+                                <small>(pow)</small>
+                            </button>
+                            <button type="button" class="key key-sci key-stacked" data-insert=" // " title="Floor division">
+                                <span>//</span>
+                                <small>(floor)</small>
+                            </button>
+
+                            <button type="button" class="key key-sci key-stacked" data-insert=" % " title="Modulo">
+                                <span>%</span>
+                                <small>(mod)</small>
+                            </button>
+                            <button type="button" class="key key-sci" data-insert="abs(" title="Absolute value">abs</button>
+                            <button type="button" class="key key-teal" data-action="ac" title="All Clear (clears display and input)">AC</button>
+                            <button type="button" class="key key-teal" data-action="parens" title="Wrap or insert parentheses">( )</button>
+                        </div>
+
+                        <!-- Memory & Utility Controls (1x5) -->
+                        <div class="keypad-mem">
+                            <button type="button" class="key key-teal" data-insert="ans" title="Insert previous answer">ans</button>
+                            <button type="button" class="key key-teal" data-action="ce" title="Clear current expression">CE</button>
+                            <button type="button" class="key key-teal" data-action="history" title="Refresh & view history">History</button>
+                            <button type="button" class="key key-teal" data-action="clear-history" title="Clear history and reset Ans">Clear Hist</button>
+                            <button type="button" class="key key-teal" data-action="toggle-angle" id="angleKeyBtn" title="Toggle DEG / RAD">DEG</button>
+                        </div>
+
+                        <!-- Number Pad (3x4) -->
+                        <div class="keypad-num">
+                            <button type="button" class="key key-num" data-insert="7">7</button>
+                            <button type="button" class="key key-num" data-insert="8">8</button>
+                            <button type="button" class="key key-num" data-insert="9">9</button>
+
+                            <button type="button" class="key key-num" data-insert="4">4</button>
+                            <button type="button" class="key key-num" data-insert="5">5</button>
+                            <button type="button" class="key key-num" data-insert="6">6</button>
+
+                            <button type="button" class="key key-num" data-insert="1">1</button>
+                            <button type="button" class="key key-num" data-insert="2">2</button>
+                            <button type="button" class="key key-num" data-insert="3">3</button>
+
+                            <button type="button" class="key key-num" data-insert="0">0</button>
+                            <button type="button" class="key key-num" data-insert=".">.</button>
+                            <button type="button" class="key key-num" data-action="backspace" aria-label="Backspace" title="Backspace">
+                                <i class="fa-solid fa-delete-left"></i>
+                            </button>
+                        </div>
+
+                        <!-- Basic Operators & Equals (1x5) -->
+                        <div class="keypad-ops">
+                            <button type="button" class="key key-op" data-insert=" + " aria-label="Add">+</button>
+                            <button type="button" class="key key-op" data-insert=" - " aria-label="Subtract">-</button>
+                            <button type="button" class="key key-op" data-insert=" * " aria-label="Multiply">*</button>
+                            <button type="button" class="key key-op" data-insert=" / " aria-label="Divide">/</button>
+                            <button type="button" class="key key-eq" data-action="equals" aria-label="Calculate">=</button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Right Column: Calculation History Panel -->
+                <aside class="history-panel" id="historyPanel" aria-label="Calculation History">
+                    <div class="history-header">
+                        <div>
+                            <h2>
+                                <i class="fa-solid fa-book-open"></i>
+                                Calculation History
+                            </h2>
+                            <span class="history-file">calc_history.txt</span>
+                        </div>
+                        <div class="history-actions">
+                            <button type="button" class="icon-action-btn" id="exportHistoryBtn" title="Download calc_history.txt">
+                                <i class="fa-solid fa-download"></i>
+                            </button>
+                            <button type="button" class="clear-history-btn" id="clearHistoryBtn">
+                                Clear History
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="history-list" id="historyList">
+                        {% if history and history|length > 0 %}
+                            {% for item in history %}
+                                <button
+                                    type="button"
+                                    class="history-item{% if loop.first %} active{% endif %}"
+                                    data-expression="{{ item.expression }}"
+                                    data-result="{{ item.result }}"
+                                    title="Click to reuse expression (Shift+Click to insert result)"
+                                >
+                                    <span class="history-expr">&bull; {{ item.expression }}</span>
+                                    <span class="history-res">= {{ item.result }}</span>
+                                </button>
+                            {% endfor %}
+                        {% else %}
+                            <div class="history-empty">
+                                <i class="fa-regular fa-clipboard"></i>
+                                <p>No calculations recorded yet.</p>
+                                <small>Run an expression to save it to calc_history.txt</small>
+                            </div>
+                        {% endif %}
+                    </div>
+                </aside>
+            </main>
+
+            <!-- Footer Bar -->
+            <footer class="app-footer">
+                <span><i class="fa-solid fa-bolt footer-bolt"></i> Quick Expression Mode Enabled</span>
+                <span class="sep">|</span>
+                <span>Press <kbd>Enter</kbd> to calculate &bull; <kbd>&uarr;</kbd>/<kbd>&darr;</kbd> for input history</span>
+                <span class="sep">|</span>
+                <span>Ops: <code>+</code> <code>-</code> <code>*</code> <code>/</code> <code>//</code> <code>**</code> <code>%</code> <code>sqrt</code> <code>cbrt</code> <code>fact</code> <code>sin</code> <code>cos</code> <code>tan</code> <code>log</code> <code>ln</code> <code>abs</code></span>
+                <span class="sep">|</span>
+                <span>Powered by Python &amp; Flask</span>
+            </footer>
+        </div>
+    </div>
+
+    <!-- Help / Menu Modal -->
+    <div class="modal-backdrop hidden" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h2 id="helpModalTitle">
+                    <i class="fa-solid fa-terminal"></i>
+                    Supported Syntax &amp; Reference
+                </h2>
+                <button type="button" class="modal-close" id="closeHelpBtn" aria-label="Close help modal">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="help-section">
+                    <h3>Chained Expressions &amp; Precedence</h3>
+                    <p>Supports full PEMDAS/BODMAS order of operations, nested parentheses, constants (<code>pi</code>, <code>e</code>), scientific notation (<code>1e5</code>), and <code>ans</code>.</p>
+                    <div class="help-grid">
+                        <div><code>(10 + 5) * 2</code> = <code>30</code></div>
+                        <div><code>sqrt(9) + fact(4)</code> = <code>27</code></div>
+                        <div><code>2 ** 3 ** 2</code> = <code>512</code></div>
+                        <div><code>10 // 3</code> = <code>3</code></div>
+                        <div><code>10 % 3</code> = <code>1</code></div>
+                        <div><code>ans * (2 + 3)</code></div>
+                    </div>
+                </div>
+
+                <div class="help-section">
+                    <h3>Scientific Functions (DEG / RAD Toggle)</h3>
+                    <p>Click <strong>DEG / RAD</strong> in the header or keypad to switch trigonometric units.</p>
+                    <div class="help-grid">
+                        <div><code>sqrt(16)</code> Square Root</div>
+                        <div><code>cbrt(27)</code> Cube Root</div>
+                        <div><code>fact(5)</code> Factorial</div>
+                        <div><code>sin(30)</code> Sine</div>
+                        <div><code>cos(60)</code> Cosine</div>
+                        <div><code>tan(45)</code> Tangent</div>
+                        <div><code>log(100)</code> Base-10 Log</div>
+                        <div><code>ln(e)</code> Natural Log</div>
+                        <div><code>abs(-42)</code> Absolute</div>
+                    </div>
+                </div>
+
+                <div class="help-section">
+                    <h3>Shortcuts, Memory &amp; History</h3>
+                    <ul>
+                        <li>Press <kbd>&uarr;</kbd> / <kbd>&darr;</kbd> in the CLI bar to recall previous expressions.</li>
+                        <li>Use <code>ans</code> to reuse the last successful calculation result.</li>
+                        <li>Click any item in <strong>Calculation History</strong> to load its expression, or <kbd>Shift</kbd> + Click to insert its result.</li>
+                        <li>Use the download icon to export <code>calc_history.txt</code>, or <strong>Clear History</strong> to reset.</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+</body>
+</html>

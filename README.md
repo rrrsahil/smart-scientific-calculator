@@ -1,45 +1,41 @@
-# 🧮 Smart Scientific Calculator
+# Smart Scientific Calculator
 
-A Python-based **Smart Scientific Calculator** built with a Command-Line Interface (CLI). It supports basic arithmetic, scientific mathematical operations, quick expression parsing, previous-answer memory, input validation, and persistent calculation history.
+A Python and Flask **Smart Scientific Calculator** web application with a dark-mode scientific interface, recursive-descent expression parser, `DEG` / `RAD` trigonometry modes, `ans` memory persistence, and calculation history synced with `calc_history.txt`.
 
-## 📑 Table of Contents
+## Table of Contents
 
-- [Overview](#-overview)
-- [Features](#-features)
-- [Supported Operations](#-supported-operations)
-- [Technologies Used](#-technologies-used)
-- [Project Structure](#-project-structure)
-- [Installation and Setup](#-installation-and-setup)
-- [How to Use](#-how-to-use)
-- [Example Usage](#-example-usage)
-- [Error Handling](#-error-handling)
-- [Future Improvements](#-future-improvements)
-- [License](#-license)
-- [Author](#-author)
+- [Overview](#overview)
+- [Features](#features)
+- [Supported Operations](#supported-operations)
+- [API Routes](#api-routes)
+- [Project Structure](#project-structure)
+- [Installation and Setup](#installation-and-setup)
+- [Running Tests](#running-tests)
+- [How to Use](#how-to-use)
+- [Error Handling](#error-handling)
+- [License](#license)
+- [Author](#author)
 
-## 📌 Overview
+## Overview
 
-Smart Scientific Calculator is a command-line calculator developed using Python. It provides basic arithmetic and scientific mathematical operations through both guided input and quick expression modes.
+Smart Scientific Calculator is structured cleanly into two Python layers:
 
-The calculator also includes an `ans` memory feature that allows users to reuse the previous calculation result without entering it again.
+- **`smart_calculator.py`**: Pure core math engine with a safe recursive-descent parser (full PEMDAS/BODMAS precedence, nested parentheses, constants, `ans` memory, and `calc_history.txt` persistence).
+- **`app.py`**: Flask web server entry point that exposes the UI and JSON API routes powered by `smart_calculator.py`.
 
-Calculation history is automatically saved in a text file (`calc_history.txt`), allowing users to review previous calculations even after restarting the application.
+## Features
 
-## ✨ Features
+- **Chained & Nested Expressions:** Evaluate multi-operator expressions with parentheses (e.g., `(10 + 5) * 2`, `sqrt(9) + fact(4)`, `2 ** 3 ** 2`).
+- **Basic Arithmetic:** Addition (`+`), subtraction (`-`), multiplication (`*`), division (`/`), floor division (`//`), exponentiation (`**`), and modulo (`%`).
+- **Scientific Functions:** `sqrt`, `cbrt`, `fact`, `sin`, `cos`, `tan`, `log` (base-10), `ln` (natural log), `abs`, plus constants `pi` and `e`.
+- **DEG / RAD Mode Toggle:** Switch trigonometric functions between Degrees (`DEG`) and Radians (`RAD`) directly from the header or keypad.
+- **Terminal-Style Input & Shortcuts:** Press `Enter` to calculate, `ArrowUp` / `ArrowDown` to cycle through previous expressions, and one-click **Copy** on the LCD display.
+- **Previous Answer Memory (`ans`):** Automatically stores the last successful calculation result in the live `Memory: Ans` badge.
+- **Persistent Calculation History:** Logs successful calculations to `calc_history.txt` with click-to-reuse, `Shift+Click` to insert result, **Export (`.txt`)**, and **Clear History**.
 
-- ➕ **Basic Arithmetic Operations:** Supports addition, subtraction, multiplication, division, floor division, exponentiation, and modulo.
-- 🔬 **Scientific Calculations:** Includes square root, factorial, sine, cosine, and logarithm operations.
-- ⚡ **Quick Expression Mode:** Calculate expressions directly, such as `10+5`, `20 / 4`, `sqrt(16)`, and `fact 5`.
-- 🧠 **Previous Answer Memory:** Reuse the previous successful result by typing `ans`.
-- 📜 **Calculation History:** Automatically saves successful calculations in `calc_history.txt`.
-- 🗑️ **Clear History:** Clear saved calculations and reset the previous answer.
-- 🛡️ **Input Validation:** Handles invalid expressions, non-finite numbers, and unsupported mathematical operations.
-- 📐 **Degree-Based Trigonometry:** Sine and cosine functions accept angles in degrees.
-- 🔄 **Interactive Menu:** Provides commands to view help, access history, clear history, and exit the calculator.
+## Supported Operations
 
-## 🔢 Supported Operations
-
-### Basic Arithmetic
+### Binary Operators
 
 | Operator | Operation | Example |
 |---|---|---|
@@ -48,172 +44,103 @@ Calculation history is automatically saved in a text file (`calc_history.txt`), 
 | `*` | Multiplication | `10 * 5` |
 | `/` | Division | `10 / 5` |
 | `//` | Floor Division | `10 // 3` |
-| `**` | Exponentiation | `2 ** 3` |
+| `**` | Exponentiation (right-associative) | `2 ** 3 ** 2` |
 | `%` | Modulo | `10 % 3` |
 
-### Scientific Operations
+### Scientific Functions & Constants
 
-| Function | Operation | Example |
+| Function / Constant | Description | Example |
 |---|---|---|
 | `sqrt` | Square Root | `sqrt(25)` |
-| `fact` | Factorial | `fact 5` |
-| `sin` | Sine (Degrees) | `sin 30` |
-| `cos` | Cosine (Degrees) | `cos 60` |
-| `log` | Base-10 Logarithm | `log 100` |
+| `cbrt` | Cube Root | `cbrt(27)` |
+| `fact` | Factorial (non-negative integer) | `fact(5)` |
+| `sin`, `cos`, `tan` | Trigonometry (`DEG` or `RAD` mode) | `sin(30)` |
+| `log` | Base-10 Logarithm | `log(100)` |
+| `ln` | Natural Logarithm | `ln(e)` |
+| `abs` | Absolute Value | `abs(-42)` |
+| `pi`, `e` | Mathematical Constants | `2 * pi`, `e ** 2` |
 
-### Utility Commands
+## API Routes
 
-| Command | Description |
-|---|---|
-| `ans` | Reuse the previous calculation result |
-| `h` or `history` | Display calculation history |
-| `c` or `clear` | Clear calculation history |
-| `menu` or `help` | Display the calculator menu |
-| `q`, `quit`, or `exit` | Close the calculator |
+| Method | Route | Description |
+|---|---|---|
+| `GET` | `/` | Renders the main calculator web interface (`templates/index.html`). |
+| `POST` | `/api/calculate` | Evaluates JSON `{"expression": "...", "angle_mode": "DEG"}` and returns result, `ans`, and updated history. |
+| `GET` | `/api/history` | Returns the current calculation history and `ans` value as JSON. |
+| `POST` | `/api/clear` | Clears `calc_history.txt` and resets `ans` memory to `None`. |
 
-## 🛠️ Technologies Used
-
-| Technology | Purpose |
-|---|---|
-| Python 3 | Core programming language |
-| `math` | Mathematical and scientific operations |
-| `os` | History file management |
-| `re` | Expression parsing and input validation |
-
-**Note:** This project uses Python's built-in standard library. No external packages are required.
-
-## 📂 Project Structure
+## Project Structure
 
 ```text
 smart-scientific-calculator/
 │
-├── smart_calculator.py    # Main calculator application
-├── calc_history.txt       # Automatically generated calculation history
-├── README.md              # Project documentation
-├── LICENSE                # MIT License
-└── .gitignore             # Git ignored files
+├── app.py                   # Flask web server entry point and JSON API routes
+├── smart_calculator.py      # Core math engine, recursive-descent parser, and history module
+├── requirements.txt         # Python dependencies (Flask)
+├── templates/
+│   └── index.html           # Main HTML5 template with Font Awesome icons & Help modal
+├── static/
+│   ├── favicon.svg          # Custom dark-mode SVG calculator favicon
+│   ├── css/
+│   │   └── style.css        # Responsive dark-mode styling
+│   └── js/
+│       └── script.js        # Keypad logic, keyboard shortcuts, and Fetch API calls
+├── tests/
+│   └── test_calculator.py   # Unit and Flask API test suite
+├── calc_history.txt         # Generated at runtime to store calculation history
+├── README.md                # Project documentation
+├── LICENSE                  # MIT License
+└── .gitignore               # Git ignored files
 ```
 
-## 🚀 Installation and Setup
-
-### Prerequisites
-
-- Python 3.x installed on your system.
-- Git installed (optional, for cloning the repository).
-
-### 1. Clone the Repository
+## Installation and Setup
 
 ```bash
 git clone https://github.com/rrrsahil/smart-scientific-calculator.git
-```
-
-### 2. Navigate to the Project Directory
-
-```bash
 cd smart-scientific-calculator
+
+python -m venv env
+# Windows:
+env\Scripts\activate
+# macOS / Linux:
+source env/bin/activate
+
+pip install -r requirements.txt
+python app.py
 ```
 
-### 3. Run the Calculator
+Open your browser and navigate to `http://127.0.0.1:5000`.
+
+## Running Tests
 
 ```bash
-python smart_calculator.py
+python -m unittest discover -s tests -v
 ```
 
-**Note:** On some systems, you may need to use `python3` instead of `python`.
+## How to Use
 
-## 🕹️ How to Use
+1. Enter an expression in the CLI input bar (e.g., `(10 + 5) * 2`, `sqrt(16) + fact(4)`, `sin 30`, `ans * 2`) and press **Enter** or click **Run / Calculate**.
+2. Use **DEG / RAD** in the header or keypad to switch angle units for `sin`, `cos`, and `tan`.
+3. Press **Up / Down Arrow** in the input bar to recall previous expressions.
+4. Click any entry in **Calculation History** to load its expression (or **Shift + Click** to insert its result).
+5. Use the download button to export `calc_history.txt`, or click **Clear History** to reset.
 
-1. Run the Python script.
-2. View the available operations in the interactive menu.
-3. Enter a mathematical expression or an operator.
-4. For guided mode, enter the requested numbers when prompted.
-5. View the calculation result.
-6. Use `ans` to reuse your previous successful result.
-7. Use `history` to review previous calculations.
-8. Use `clear` to delete the saved history.
-9. Type `q` to exit the calculator.
+## Error Handling
 
-## 💻 Example Usage
+Invalid inputs and mathematical errors are caught cleanly and displayed inline without crashing:
 
-### Quick Expression Mode
+- Division or modulo by zero (`10 / 0`, `10 % 0`)
+- Square root of negative numbers (`sqrt(-4)`)
+- Negative or non-integer factorial inputs (`fact(2.5)`, `fact(-3)`)
+- Non-positive logarithm inputs (`log(0)`, `ln(-1)`)
+- Undefined tangent angles (`tan(90)` in `DEG` mode)
+- Uninitialized `ans` usage before any successful calculation
+- Syntax errors, mismatched parentheses, or numerical overflow
 
-```text
-Enter operation or expression: 10 + 5
-Result: 10.0 + 5.0 = 15.0
-
-Enter operation or expression: sqrt(25)
-Result: sqrt(25.0) = 5.0
-
-Enter operation or expression: 2 ** 3
-Result: 2.0 ** 3.0 = 8.0
-```
-
-### Scientific Calculations
-
-```text
-Enter operation or expression: sin 30
-Result: sin(30.0) = 0.49999999999999994
-
-Enter operation or expression: fact 5
-Result: fact(5.0) = 120
-```
-
-### Previous Answer Memory
-
-```text
-Enter operation or expression: 10 + 20
-Result: 10.0 + 20.0 = 30.0
-
-Enter operation or expression: ans * 2
-Result: 30.0 * 2.0 = 60.0
-```
-
-### Calculation History
-
-```text
-Enter operation or expression: history
-
---- Calculation History ---
-10.0 + 20.0 = 30.0
-30.0 * 2.0 = 60.0
----------------------------
-```
-
-## 🛡️ Error Handling
-
-The calculator handles several invalid inputs and mathematical errors:
-
-- Division or modulo by zero.
-- Invalid mathematical expressions.
-- Negative numbers for square root.
-- Negative or non-integer factorial inputs.
-- Non-positive logarithm inputs.
-- Complex number results.
-- Infinite and NaN inputs.
-- Mathematical overflow.
-
-Invalid calculations do not consume or update the previous successful answer.
-
-## 🔮 Future Improvements
-
-- Add a graphical user interface (GUI).
-- Implement a scientific calculator interface with buttons.
-- Add support for parentheses and complex mathematical expressions.
-- Support additional scientific functions such as tangent, natural logarithm, and inverse trigonometric functions.
-- Add calculation history timestamps.
-- Improve result formatting and precision controls.
-- Add unit testing for mathematical operations and input validation.
-
-## 📄 License
+## License
 
 This project is licensed under the [MIT License](LICENSE).
 
-## 👨‍💻 Author
+## Author
 
-**Alok Pandit**
-
-GitHub: [@rrrsahil](https://github.com/rrrsahil)
-
----
-
-If you find this project useful, consider giving it a ⭐ on GitHub!
+**Alok Pandit** — GitHub: [@rrrsahil](https://github.com/rrrsahil)
